@@ -9,39 +9,42 @@
 
     <com.google.android.material.textfield.TextInputLayout
         android:layout_width="match_parent"
+        android:paddingVertical="40dp"
         android:layout_height="wrap_content"
         app:boxBackgroundColor="@color/white"
         app:boxStrokeColor="@color/black"
-        android:paddingVertical="20dp"
         app:boxCornerRadiusBottomStart="20dp"
+        app:boxCornerRadiusTopEnd="20dp"
         android:layout_marginBottom="16dp">
 
         <com.google.android.material.textfield.TextInputEditText
-            android:id="@+id/reminderTextEditText"
-            android:layout_width="match_parent"
-            android:inputType="text"
-            android:layout_height="wrap_content"
-            android:hint="Текст напоминания" />
-
-    </com.google.android.material.textfield.TextInputLayout>
-
-    <com.google.android.material.textfield.TextInputLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        app:boxBackgroundColor="@color/white"
-        app:boxStrokeColor="@color/black"
-        android:paddingVertical="20dp"
-        app:boxCornerRadiusTopEnd="20dp"
-        android:layout_marginBottom="24dp">
-
-        <com.google.android.material.textfield.TextInputEditText
-            android:id="@+id/delayEditText"
+            android:id="@+id/intervalEditText"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:inputType="number"
-            android:hint="Задержка в минутах" />
+            android:hint="Интервал в минутах (≥15)" />
 
     </com.google.android.material.textfield.TextInputLayout>
+
+    <com.google.android.material.checkbox.MaterialCheckBox
+        android:id="@+id/chargeOnlyCheckBox"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="8dp"
+        android:backgroundTint="@color/lightPrimary"
+        android:text="Только при заряде"
+        android:textColor="@color/white"
+        app:buttonTint="@color/white" />
+
+    <com.google.android.material.checkbox.MaterialCheckBox
+        android:id="@+id/fullBatteryCheckBox"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="24dp"
+        android:checked="false"
+        android:text="Только при полной батарее"
+        app:buttonTint="@color/white"
+        android:textColor="@color/white" />
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -49,26 +52,35 @@
         android:orientation="horizontal">
 
         <Button
-            android:id="@+id/scheduleButton"
+            android:id="@+id/startButton"
             android:layout_width="0dp"
-
             android:layout_height="wrap_content"
-            android:layout_marginEnd="8dp"
             android:layout_weight="1"
             android:backgroundTint="@color/lightPrimary"
             android:textColor="@color/black"
-            android:text="Запланировать" />
+            android:layout_marginEnd="8dp"
+            android:text="Старт" />
 
         <Button
-            android:id="@+id/cancelButton"
+            android:id="@+id/stopButton"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
+            android:layout_weight="1"
             android:backgroundTint="@color/lightPrimary"
             android:textColor="@color/black"
-            android:layout_weight="1"
             android:layout_marginStart="8dp"
-            android:text="Отменить" />
+            android:text="Стоп" />
 
     </LinearLayout>
+
+    <TextView
+        android:id="@+id/statusTextView"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="16dp"
+        android:gravity="center"
+        android:text="Статус: не запущено"
+        android:textColor="@color/white"
+        android:textStyle="italic" />
 
 </LinearLayout>
