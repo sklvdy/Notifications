@@ -1,28 +1,35 @@
 package com.example.notificationapp
+
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.appcompat.app.AppCompatActivity
 import android.os.Bundle
 import android.widget.Button
+import android.widget.CheckBox
+import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
-import androidx.work.OneTimeWorkRequestBuilder
-import androidx.work.WorkManager
+import androidx.lifecycle.lifecycleScope
 import androidx.work.Data
-import com.example.notificationapp.ReminderWorker
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkInfo
+import androidx.work.WorkManager
 import com.google.android.material.textfield.TextInputEditText
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.launch
 import java.util.concurrent.TimeUnit
 
 class MainActivity : AppCompatActivity() {
 
-    private lateinit var reminderTextEditText: TextInputEditText
-    private lateinit var delayEditText: TextInputEditText
-    private lateinit var scheduleButton: Button
-    private lateinit var cancelButton: Button
-    private var currentWorkId: java.util.UUID? = null
+    private lateinit var intervalEditText: TextInputEditText
+    private lateinit var chargeOnlyCheckBox: CheckBox
+    private lateinit var fullBatteryCheckBox: CheckBox
+    private lateinit var startButton: Button
+    private lateinit var stopButton: Button
+    private lateinit var statusTextView: TextView
 
     private val requestPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -41,7 +48,128 @@ class MainActivity : AppCompatActivity() {
 
         initViews()
         setupClickListeners()
+        observeWorkStatus()
         requestNotificationPermission()
+        resetWorkStatus()
+    }
+
+    private fun initViews() {
+        intervalEditText = findViewById(R.id.intervalEditText)
+        chargeOnlyCheckBox = findViewById(R.id.chargeOnlyCheckBox)
+        fullBatteryCheckBox = findViewById(R.id.fullBatteryCheckBox)
+        startButton = findViewById(R.id.startButton)
+        stopButton = findViewById(R.id.stopButton)
+        statusTextView = findViewById(R.id.statusTextView)
+    }
+
+    private fun setupClickListeners() {
+        startButton.setOnClickListener {
+            startPeriodicReminder()
+        }
+
+        stopButton.setOnClickListener {
+            stopPeriodicReminder()
+        }
+    }
+
+    private fun startPeriodicReminder() {
+        val intervalText = intervalEditText.text.toString().trim()
+
+        if (intervalText.isEmpty()) {
+            showToast("Введите интервал")
+            return
+        }
+
+        val intervalMinutes = intervalText.toLongOrNull()
+        if (intervalMinutes == null || intervalMinutes < 15) {
+            showToast("Интервал должен быть ≥15 минут")
+            return
+        }
+
+        val chargeOnly = chargeOnlyCheckBox.isChecked
+        val fullBatteryOnly = fullBatteryCheckBox.isChecked
+
+        val constraints = androidx.work.Constraints.Builder()
+            .setRequiresCharging(chargeOnly)
+            .setRequiresBatteryNotLow(fullBatteryOnly)
+            .build()
+
+        val inputData = Data.Builder()
+            .putLong(PeriodicReminderWorker.KEY_INTERVAL_MINUTES, intervalMinutes)
+            .putBoolean(PeriodicReminderWorker.KEY_CHARGE_ONLY, chargeOnly)
+            .putBoolean(PeriodicReminderWorker.KEY_FULL_BATTERY_ONLY, fullBatteryOnly)
+            .build()
+
+        val periodicRequest = PeriodicWorkRequestBuilder<PeriodicReminderWorker>(
+            intervalMinutes, TimeUnit.MINUTES
+        )
+            .setInputData(inputData)
+            .setConstraints(constraints)
+            .addTag(PeriodicReminderWorker.WORK_TAG)
+            .build()
+
+        WorkManager.getInstance(this).enqueue(periodicRequest)
+        showToast("Периодическое напоминание запущено")
+    }
+
+    private fun stopPeriodicReminder() {
+        WorkManager.getInstance(this)
+            .cancelAllWorkByTag(PeriodicReminderWorker.WORK_TAG)
+
+        statusTextView.text = "Статус: не запущено"
+
+        WorkManager.getInstance(this)
+            .getWorkInfosByTag(PeriodicReminderWorker.WORK_TAG)
+            .addListener({
+                try {
+                    val workInfos = WorkManager.getInstance(this@MainActivity)
+                        .getWorkInfosByTag(PeriodicReminderWorker.WORK_TAG).get()
+
+                    val hadActiveWork = workInfos.any {
+                        it.state == WorkInfo.State.ENQUEUED || it.state == WorkInfo.State.RUNNING
+                    }
+
+                    showToast(if (hadActiveWork) "Периодическое напоминание остановлено" else "Нет активных напоминаний")
+                } catch (e: Exception) {
+                    showToast("Напоминание остановлено")
+                }
+            }, ContextCompat.getMainExecutor(this))
+    }
+
+    private fun observeWorkStatus() {
+        lifecycleScope.launch {
+            WorkManager.getInstance(this@MainActivity)
+                .getWorkInfosByTagFlow(PeriodicReminderWorker.WORK_TAG)
+                .collect { workInfos ->
+                    val hasActiveWork = workInfos.any {
+                        it.state == WorkInfo.State.ENQUEUED || it.state == WorkInfo.State.RUNNING
+                    }
+
+                    statusTextView.text = if (hasActiveWork) {
+                        "Статус: активно"
+                    } else {
+                        "Статус: не запущено"
+                    }
+                }
+        }
+    }
+
+    private fun resetWorkStatus() {
+        WorkManager.getInstance(this)
+            .getWorkInfosByTag(PeriodicReminderWorker.WORK_TAG)
+            .addListener({
+                try {
+                    val workInfos = WorkManager.getInstance(this)
+                        .getWorkInfosByTag(PeriodicReminderWorker.WORK_TAG).get()
+
+                    if (workInfos.isEmpty() || workInfos.all {
+                            it.state == WorkInfo.State.CANCELLED || it.state == WorkInfo.State.FAILED
+                        }) {
+                        statusTextView.text = "Статус: не запущено"
+                    }
+                } catch (e: Exception) {
+                }
+            }, ContextCompat.getMainExecutor(this))
     }
 
     private fun requestNotificationPermission() {
@@ -57,70 +185,6 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
-    }
-    private fun initViews() {
-        reminderTextEditText = findViewById(R.id.reminderTextEditText)
-        delayEditText = findViewById(R.id.delayEditText)
-        scheduleButton = findViewById(R.id.scheduleButton)
-        cancelButton = findViewById(R.id.cancelButton)
-    }
-
-    private fun setupClickListeners() {
-        scheduleButton.setOnClickListener {
-            scheduleReminder()
-        }
-
-        cancelButton.setOnClickListener {
-            cancelReminder()
-        }
-    }
-
-    private fun scheduleReminder() {
-        val reminderText = reminderTextEditText.text.toString().trim()
-        val delayText = delayEditText.text.toString().trim()
-
-        if (reminderText.isEmpty()) {
-            showToast("Введите текст напоминания")
-            return
-        }
-        if (delayText.isEmpty()) {
-            showToast("Введите задержку в минутах")
-            return
-        }
-        val delayMinutes = delayText.toLongOrNull()
-        if (delayMinutes == null || delayMinutes <= 0) {
-            showToast("Введите корректную задержку (больше 0)")
-            return
-        }
-
-        val inputData = Data.Builder()
-            .putString(ReminderWorker.KEY_REMINDER_TEXT, reminderText)
-            .build()
-
-        val reminderRequest = OneTimeWorkRequestBuilder<ReminderWorker>()
-            .setInputData(inputData)
-            .setInitialDelay(delayMinutes, TimeUnit.MINUTES)
-            .build()
-
-        currentWorkId = reminderRequest.id //если мы вдруг захотим отменить
-
-        WorkManager.getInstance(this).enqueue(reminderRequest)
-
-        showToast("Напоминание запланировано на $delayMinutes минут")
-        clearInputs()
-    }
-
-    private fun cancelReminder() {
-        currentWorkId?.let { workId ->
-            WorkManager.getInstance(this).cancelWorkById(workId)
-            showToast("Напоминание отменено")
-            currentWorkId = null
-        } ?: showToast("Нет активных напоминаний для отмены")
-    }
-
-    private fun clearInputs() {
-        reminderTextEditText.text?.clear()
-        delayEditText.text?.clear()
     }
 
     private fun showToast(message: String) {
